@@ -78,7 +78,7 @@ export function AuditProvider({ children }: { children: ReactNode }) {
       if (response.ok) {
         const data = await response.json();
         console.log('[DEBUG] Received reports count:', data?.length || 0);
-        setReports(data);
+        setReports(Array.isArray(data) ? data : (Array.isArray(data?.reports) ? data.reports : []));
       } else {
         const errorData = await response.json().catch(() => ({}));
         console.error('[DEBUG] Reports fetch failed with status:', response.status, 'Details:', errorData);

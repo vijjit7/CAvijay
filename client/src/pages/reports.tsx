@@ -39,6 +39,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+const safeFormat = (value: string | number | Date | null | undefined, fmt: string, fallback = "-"): string => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return typeof value === "string" ? value : fallback;
+  try { return format(d, fmt); } catch { return fallback; }
+};
+
 export default function ReportsPage() {
   const { reports, associates, deleteReport, refreshReports } = useAudit();
   const { user } = useAuth();
@@ -267,8 +274,8 @@ export default function ReportsPage() {
       return false;
     }
     return (
-      r.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.id.toLowerCase().includes(searchTerm.toLowerCase())
+      (r.title ?? "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(r.id ?? "").toLowerCase().includes(searchTerm.toLowerCase())
     );
   });
 
@@ -502,11 +509,11 @@ export default function ReportsPage() {
                     </TableCell>
                     <TableCell className="font-medium">
                       <div className="space-y-1">
-                        <div className="font-semibold text-slate-900 font-mono">{report.leadId || report.id}_{format(new Date(report.date), 'ddMMyy')}</div>
+                        <div className="font-semibold text-slate-900 font-mono">{report.leadId || report.id}_{safeFormat(report.date, 'ddMMyy')}</div>
                         {report.createdAt && (
                           <div className="text-[10px] text-slate-400 flex items-center gap-1">
                             <Calendar className="h-3 w-3" />
-                            Uploaded: {format(new Date(report.createdAt), 'MMM d, yyyy h:mm a')}
+                            Uploaded: {safeFormat(report.createdAt, 'MMM d, yyyy h:mm a')}
                             {report.fileSize && (
                               <span className="ml-2">• {(report.fileSize / 1024 / 1024).toFixed(2)} MB</span>
                             )}
@@ -904,8 +911,8 @@ export default function ReportsPage() {
                                   </span>
                                 </div>
                                 <div className="text-[10px] text-slate-400 space-y-0.5">
-                                  {report.tat.initiationTime && <div>Init: {format(new Date(report.tat.initiationTime), 'dd/MM/yyyy')}</div>}
-                                  {report.tat.visitTime && <div>Visit: {format(new Date(report.tat.visitTime), 'dd/MM HH:mm')}</div>}
+                                  {report.tat.initiationTime && <div>Init: {safeFormat(report.tat.initiationTime, 'dd/MM/yyyy')}</div>}
+                                  {report.tat.visitTime && <div>Visit: {safeFormat(report.tat.visitTime, 'dd/MM HH:mm')}</div>}
                                 </div>
                               </>
                             ) : (
@@ -923,14 +930,14 @@ export default function ReportsPage() {
                                 <span className="text-xs text-slate-500 font-medium">Initiation Date</span>
                                 <div className="flex items-center gap-1">
                                   <span className="text-xs font-medium text-slate-900">
-                                    {report.tat?.initiationTime ? format(new Date(report.tat.initiationTime), 'MMM d, yyyy') : <span className="text-slate-400 italic">Not found</span>}
+                                    {report.tat?.initiationTime ? safeFormat(report.tat.initiationTime, 'MMM d, yyyy') : <span className="text-slate-400 italic">Not found</span>}
                                   </span>
                                   <Dialog open={editingInitiation === report.id} onOpenChange={(open) => {
                                     if (open) {
                                       setEditingInitiation(report.id);
                                       if (report.tat?.initiationTime) {
                                         const dt = new Date(report.tat.initiationTime);
-                                        setInitiationDate(dt.toISOString().split('T')[0]);
+                                        setInitiationDate(isNaN(dt.getTime()) ? '' : dt.toISOString().split('T')[0]);
                                       } else {
                                         setInitiationDate("");
                                       }
@@ -978,13 +985,13 @@ export default function ReportsPage() {
                               <div className="flex items-center justify-between">
                                 <span className="text-xs text-slate-500 font-medium">Visit Time</span>
                                 <span className="text-xs font-medium text-slate-900">
-                                  {report.tat?.visitTime ? format(new Date(report.tat.visitTime), 'MMM d, yyyy h:mm a') : <span className="text-slate-400 italic">Not found</span>}
+                                  {report.tat?.visitTime ? safeFormat(report.tat.visitTime, 'MMM d, yyyy h:mm a') : <span className="text-slate-400 italic">Not found</span>}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between">
                                 <span className="text-xs text-slate-500 font-medium">Report Date</span>
                                 <span className="text-xs font-medium text-slate-900">
-                                  {report.tat?.reportDate ? format(new Date(report.tat.reportDate), 'MMM d, yyyy') : report.date}
+                                  {report.tat?.reportDate ? safeFormat(report.tat.reportDate, 'MMM d, yyyy') : report.date}
                                 </span>
                               </div>
                             </div>
