@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
+import { isNegativeReport, scorableReports } from "@/lib/report-utils";
 import {
   Table,
   TableBody,
@@ -215,7 +216,7 @@ function AssociateDashboard({ user, reports, selectedMonth, setSelectedMonth }: 
                       </div>
                     </div>
                     <div className="font-mono text-sm font-bold text-slate-700">
-                      {report.scores.overall}
+                      {isNegativeReport(report) ? <span className="text-xs font-normal text-slate-400">N/A</span> : report.scores.overall}
                     </div>
                   </div>
                 )) : (
@@ -501,8 +502,10 @@ function AdminDashboard({ reports, associates, selectedMonth, setSelectedMonth }
   
   // Calculate overall stats
   const totalMonthlyReports = currentMonthReports.length;
-  const avgQualityScore = currentMonthReports.length > 0 
-    ? Math.round(currentMonthReports.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / currentMonthReports.length * 10) / 10
+  // Negative reports are not scored, so they are excluded from quality averages
+  const currentMonthScored = scorableReports(currentMonthReports);
+  const avgQualityScore = currentMonthScored.length > 0 
+    ? Math.round(currentMonthScored.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / currentMonthScored.length * 10) / 10
     : 0;
   const flaggedReports = currentMonthReports.filter((r: any) => r.status === 'Flagged').length;
   const pendingReports = currentMonthReports.filter((r: any) => r.status === 'Pending').length;
@@ -512,8 +515,9 @@ function AdminDashboard({ reports, associates, selectedMonth, setSelectedMonth }
     const filteredReports = month ? getMonthReports(month) : reports;
     const associateReports = filteredReports.filter((r: any) => r.associateId === associateId);
     const totalReports = associateReports.length;
-    const avgScore = associateReports.length > 0 
-      ? Math.round(associateReports.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / associateReports.length)
+    const scoredReports = scorableReports(associateReports);
+    const avgScore = scoredReports.length > 0 
+      ? Math.round(scoredReports.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / scoredReports.length)
       : 0;
     return { totalReports, avgScore };
   };
@@ -804,8 +808,9 @@ function AdminDashboard({ reports, associates, selectedMonth, setSelectedMonth }
                   const reviewedCount = associateMonthReports.filter((r: any) => r.status === 'Reviewed').length;
                   const pendingCount = associateMonthReports.filter((r: any) => r.status === 'Pending').length;
                   const flaggedCount = associateMonthReports.filter((r: any) => r.status === 'Flagged').length;
-                  const avgScore = totalReports > 0
-                    ? Math.round(associateMonthReports.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / totalReports)
+                  const scoredMonthReports = scorableReports(associateMonthReports);
+                  const avgScore = scoredMonthReports.length > 0
+                    ? Math.round(scoredMonthReports.reduce((sum: number, r: any) => sum + (r.scores?.overall || 0), 0) / scoredMonthReports.length)
                     : 0;
                   
                   return (

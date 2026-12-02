@@ -3600,8 +3600,8 @@ showpage
 
       // Calculate statistics to preserve
       let totalPositive = 0, totalNegative = 0, totalCreditRefer = 0, totalPending = 0;
-      let totalOverallScore = 0, totalComprehensiveScore = 0;
-      const associateBreakdown: Record<string, { reports: number; avgScore: number; positive: number; negative: number }> = {};
+      let totalOverallScore = 0, totalComprehensiveScore = 0, scoredReportsCount = 0;
+      const associateBreakdown: Record<string, { reports: number; avgScore: number; positive: number; negative: number; scored?: number }> = {};
 
       for (const report of reports) {
         const decision = (report.decision as any)?.status?.toLowerCase() || '';
@@ -3610,23 +3610,33 @@ showpage
         else if (decision.includes('credit refer')) totalCreditRefer++;
         else totalPending++;
 
+        // Negative reports are not scored and are excluded from quality averages
+        const isScored = decision.trim() !== 'negative';
         const scores = report.scores as any;
-        totalOverallScore += scores?.overall || 0;
-        totalComprehensiveScore += scores?.comprehensive || 0;
+        if (isScored) {
+          totalOverallScore += scores?.overall || 0;
+          totalComprehensiveScore += scores?.comprehensive || 0;
+          scoredReportsCount++;
+        }
 
         const assocId = report.associateId || 'Unknown';
         if (!associateBreakdown[assocId]) {
-          associateBreakdown[assocId] = { reports: 0, avgScore: 0, positive: 0, negative: 0 };
+          associateBreakdown[assocId] = { reports: 0, avgScore: 0, positive: 0, negative: 0, scored: 0 };
         }
         associateBreakdown[assocId].reports++;
-        associateBreakdown[assocId].avgScore += scores?.overall || 0;
+        if (isScored) {
+          associateBreakdown[assocId].avgScore += scores?.overall || 0;
+          associateBreakdown[assocId].scored = (associateBreakdown[assocId].scored || 0) + 1;
+        }
         if (decision.includes('positive')) associateBreakdown[assocId].positive++;
         if (decision.includes('negative')) associateBreakdown[assocId].negative++;
       }
 
       // Calculate averages
       for (const assocId of Object.keys(associateBreakdown)) {
-        associateBreakdown[assocId].avgScore = Math.round(associateBreakdown[assocId].avgScore / associateBreakdown[assocId].reports);
+        const scored = associateBreakdown[assocId].scored || 0;
+        associateBreakdown[assocId].avgScore = scored > 0 ? Math.round(associateBreakdown[assocId].avgScore / scored) : 0;
+        delete associateBreakdown[assocId].scored;
       }
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -3642,8 +3652,8 @@ showpage
         totalNegative,
         totalCreditRefer,
         totalPending,
-        avgOverallScore: Math.round(totalOverallScore / reports.length),
-        avgComprehensiveScore: Math.round(totalComprehensiveScore / reports.length),
+        avgOverallScore: scoredReportsCount > 0 ? Math.round(totalOverallScore / scoredReportsCount) : 0,
+        avgComprehensiveScore: scoredReportsCount > 0 ? Math.round(totalComprehensiveScore / scoredReportsCount) : 0,
         associateBreakdown,
         oldestReportDate: reports.reduce((min, r) => r.date < min ? r.date : min, reports[0]?.date || ''),
         newestReportDate: reports.reduce((max, r) => r.date > max ? r.date : max, reports[0]?.date || '')

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import AuditLayout from "@/components/layout/audit-layout";
 import { PushSubscriptionsSummary } from "@/components/push-subscriptions-summary";
 import { useAuth } from "@/lib/auth";
+import { isNegativeReport } from "@/lib/report-utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -326,7 +327,8 @@ export default function MisDashboardPage() {
   }, [filteredReports, associates]);
 
   const scoreData = useMemo(() => {
-    const withScore = filteredReports.filter(r => r.scores?.comprehensive !== undefined);
+    // Negative reports are not scored, so they are excluded from comprehensive-score quality data
+    const withScore = filteredReports.filter(r => r.scores?.comprehensive !== undefined && !isNegativeReport(r));
     const getScore = (r: Report) => r.scores?.comprehensive || 0;
 
     const below60 = withScore.filter(r => getScore(r) < 60).length;
@@ -399,7 +401,7 @@ export default function MisDashboardPage() {
         current.tatCount++;
       }
       
-      if (report.scores?.comprehensive !== undefined) {
+      if (report.scores?.comprehensive !== undefined && !isNegativeReport(report)) {
         current.totalScore += report.scores.comprehensive;
         current.scoreCount++;
       }

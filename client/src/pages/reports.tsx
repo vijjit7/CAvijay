@@ -1,6 +1,7 @@
 import AuditLayout from "@/components/layout/audit-layout";
 import { useAudit } from "@/lib/audit-context";
 import { useAuth } from "@/lib/auth";
+import { isNegativeReport } from "@/lib/report-utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -534,6 +535,11 @@ export default function ReportsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
+                      {isNegativeReport(report) ? (
+                        <div className="w-[140px] text-xs text-slate-500 italic" data-testid="text-not-scored">
+                          Not scored (Negative)
+                        </div>
+                      ) : (
                       <HoverCard openDelay={0} closeDelay={100}>
                         <HoverCardTrigger>
                           <div className="space-y-1 w-[140px] cursor-help">
@@ -838,6 +844,7 @@ export default function ReportsPage() {
                           </div>
                         </HoverCardContent>
                       </HoverCard>
+                      )}
                     </TableCell>
                     <TableCell>
                       <HoverCard openDelay={0} closeDelay={100}>
@@ -1103,9 +1110,13 @@ export default function ReportsPage() {
                       </Dialog>
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className={`text-xl font-bold font-mono ${getScoreColor(report.scores.overall)}`}>
-                        {report.scores.overall}
-                      </div>
+                      {isNegativeReport(report) ? (
+                        <span className="text-sm text-slate-400">N/A</span>
+                      ) : (
+                        <div className={`text-xl font-bold font-mono ${getScoreColor(report.scores.overall)}`}>
+                          {report.scores.overall}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">

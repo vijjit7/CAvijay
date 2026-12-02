@@ -1,5 +1,6 @@
 import AuditLayout from "@/components/layout/audit-layout";
 import { useAudit } from "@/lib/audit-context";
+import { isNegativeReport } from "@/lib/report-utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -98,7 +99,10 @@ export default function ComparePage() {
                 </CardHeader>
 
                 <CardContent className="space-y-6">
-                  {/* Scores */}
+                  {/* Scores (Negative reports are not scored) */}
+                  {isNegativeReport(report) ? (
+                    <div className="text-sm text-slate-500 italic">Not scored — Negative decision</div>
+                  ) : (
                   <div className="space-y-4">
                     <div className="flex items-end justify-between">
                       <span className="text-sm font-medium text-slate-700">Overall Score</span>
@@ -134,6 +138,7 @@ export default function ComparePage() {
                       </div>
                     </div>
                   </div>
+                  )}
 
                   {/* Summary */}
                   <div className="space-y-2">
