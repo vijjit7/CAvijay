@@ -1718,11 +1718,14 @@ export default function MisPage() {
                               <SelectItem value="Customer Not Available">Customer Not Available</SelectItem>
                               <SelectItem value="Customer Requested Reschedule">Customer Requested Reschedule</SelectItem>
                               <SelectItem value="Premises Locked">Premises Locked</SelectItem>
+                              <SelectItem value="Customer Not Answering">Customer Not Answering</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-slate-600">Appointment Date</label>
+                          <label className="text-xs font-medium text-slate-600">
+                            Appointment Date{notifyReason === "Customer Not Answering" ? " (optional)" : ""}
+                          </label>
                           <Popover>
                             <PopoverTrigger asChild>
                               <Button
@@ -1766,14 +1769,15 @@ export default function MisPage() {
                           disabled={
                             notifyUnavailableMutation.isPending ||
                             !notifyEmail.trim() ||
-                            !notifyApptDate
+                            (!notifyApptDate && notifyReason !== "Customer Not Answering")
                           }
                           onClick={() => {
-                            if (!editEntry || !notifyApptDate) return;
+                            if (!editEntry) return;
+                            if (!notifyApptDate && notifyReason !== "Customer Not Answering") return;
                             notifyUnavailableMutation.mutate({
                               id: editEntry.id,
                               to: notifyEmail.trim(),
-                              appointmentDate: formatMisDate(notifyApptDate),
+                              appointmentDate: notifyApptDate ? formatMisDate(notifyApptDate) : "",
                               reason: notifyReason,
                             });
                           }}

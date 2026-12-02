@@ -4350,7 +4350,8 @@ showpage
       if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
         return res.status(400).json({ error: "A valid recipient email is required" });
       }
-      if (!apptDate) {
+      const isNotAnswering = note.toLowerCase() === "customer not answering";
+      if (!apptDate && !isNotAnswering) {
         return res.status(400).json({ error: "An appointment date is required" });
       }
 
@@ -4364,7 +4365,7 @@ showpage
         return res.status(403).json({ error: "You can only notify for cases assigned to you" });
       }
 
-      const subject = `Customer Not Available - ${entry.leadId}${entry.customerName ? ` (${entry.customerName})` : ""}`;
+      const subject = `${isNotAnswering ? "Customer Not Answering" : "Customer Not Available"} - ${entry.leadId}${entry.customerName ? ` (${entry.customerName})` : ""}`;
 
       // Sign off with the associate handling the case so the initiator knows who to
       // coordinate with. Prefer the assigned PD person; fall back to whoever is sending.
@@ -4375,10 +4376,18 @@ showpage
       if (signer?.name) signature.push(signer.name);
       if (signer?.mobileNumber) signature.push(signer.mobileNumber);
 
+      const message = isNotAnswering
+        ? [
+            "Respective customer is not answering the calls.",
+            ...(apptDate ? [`We will re-attempt on ${apptDate}.`] : []),
+            "Kindly provide alternate number.",
+          ]
+        : [`Respective customer is not available and has given appointment on ${apptDate} and will be completed by that date`];
+
       const body = [
         "Dear Sir,",
         "",
-        `Respective customer is not available and has given appointment on ${apptDate} and will be completed by that date`,
+        ...message,
         "",
         ...signature,
       ].join("\r\n");
@@ -4389,7 +4398,7 @@ showpage
       // are left as-is so the case remains in the associate's intray.
       const updated = await storage.updateMisEntry(id, {
         initiatedPersonEmail: recipient,
-        appointmentDate: apptDate,
+        ...(apptDate ? { appointmentDate: apptDate } : {}),
         availabilityNote: note,
       });
 
