@@ -112,6 +112,76 @@ export default function LoginPage() {
     }
   };
 
+  // Change password using the current password (admin & vijay only)
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeUsername, setChangeUsername] = useState("admin");
+  const [changeCurrent, setChangeCurrent] = useState("");
+  const [changeNewPassword, setChangeNewPassword] = useState("");
+  const [changeConfirm, setChangeConfirm] = useState("");
+  const [changeError, setChangeError] = useState("");
+  const [changeSuccess, setChangeSuccess] = useState("");
+  const [changeLoading, setChangeLoading] = useState(false);
+
+  const closeChange = () => {
+    setChangeOpen(false);
+    setChangeUsername("admin");
+    setChangeCurrent("");
+    setChangeNewPassword("");
+    setChangeConfirm("");
+    setChangeError("");
+    setChangeSuccess("");
+    setChangeLoading(false);
+  };
+
+  const handleChangeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangeError("");
+    setChangeSuccess("");
+
+    if (!changeCurrent) {
+      setChangeError("Please enter your current password.");
+      return;
+    }
+    if (changeNewPassword.length < 8) {
+      setChangeError("New password must be at least 8 characters.");
+      return;
+    }
+    if (changeNewPassword !== changeConfirm) {
+      setChangeError("Passwords do not match.");
+      return;
+    }
+
+    setChangeLoading(true);
+    try {
+      const response = await fetch("/api/change-password-with-current", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: changeUsername,
+          currentPassword: changeCurrent,
+          newPassword: changeNewPassword,
+        }),
+        credentials: "include",
+      });
+
+      if (response.ok) {
+        setChangeSuccess(
+          `Password for ${changeUsername} has been changed. You can now sign in with your new password.`
+        );
+        setChangeCurrent("");
+        setChangeNewPassword("");
+        setChangeConfirm("");
+      } else {
+        const data = await response.json().catch(() => ({}));
+        setChangeError(data?.error || "Password change failed. Please try again.");
+      }
+    } catch (err) {
+      setChangeError("Network error. Please try again.");
+    } finally {
+      setChangeLoading(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -281,14 +351,24 @@ export default function LoginPage() {
               <Button type="submit" className="w-full" disabled={loading} data-testid="button-signin">
                 {loading ? "Signing in..." : "Sign In"}
               </Button>
-              <button
-                type="button"
-                className="text-sm text-blue-600 hover:underline"
-                onClick={() => setResetOpen(true)}
-                data-testid="link-forgot-password"
-              >
-                Forgot password?
-              </button>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onClick={() => setResetOpen(true)}
+                  data-testid="link-forgot-password"
+                >
+                  Forgot password?
+                </button>
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onClick={() => setChangeOpen(true)}
+                  data-testid="link-change-password"
+                >
+                  Change password
+                </button>
+              </div>
             </CardFooter>
           </form>
         </Card>
@@ -327,21 +407,38 @@ export default function LoginPage() {
                 autoFocus
                 data-testid="input-admin-password"
               />
-              <button
-                type="button"
-                className="text-sm text-blue-600 hover:underline"
-                onClick={() => {
-                  const account = privUsername ?? "admin";
-                  setPrivUsername(null);
-                  setAdminPassword("");
-                  setAdminError("");
-                  setResetUsername(account);
-                  setResetOpen(true);
-                }}
-                data-testid="link-forgot-password-priv"
-              >
-                Forgot password?
-              </button>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onClick={() => {
+                    const account = privUsername ?? "admin";
+                    setPrivUsername(null);
+                    setAdminPassword("");
+                    setAdminError("");
+                    setResetUsername(account);
+                    setResetOpen(true);
+                  }}
+                  data-testid="link-forgot-password-priv"
+                >
+                  Forgot password?
+                </button>
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onClick={() => {
+                    const account = privUsername ?? "admin";
+                    setPrivUsername(null);
+                    setAdminPassword("");
+                    setAdminError("");
+                    setChangeUsername(account);
+                    setChangeOpen(true);
+                  }}
+                  data-testid="link-change-password-priv"
+                >
+                  Change password
+                </button>
+              </div>
             </div>
             <DialogFooter className="gap-2">
               <Button
@@ -443,6 +540,96 @@ export default function LoginPage() {
                 </Button>
                 <Button type="submit" disabled={resetLoading} data-testid="button-reset-submit">
                   {resetLoading ? "Resetting..." : "Reset password"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+      {/* Change password using the current password — admin & vijay only */}
+      <Dialog open={changeOpen} onOpenChange={(open) => { if (!open) closeChange(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <div className="mx-auto h-10 w-10 rounded-lg bg-blue-600 flex items-center justify-center mb-2">
+              <Lock className="h-5 w-5 text-white" />
+            </div>
+            <DialogTitle className="text-center">Change password</DialogTitle>
+            <DialogDescription className="text-center">
+              Available for the <strong>admin</strong> and <strong>vijay</strong> accounts. Enter the
+              current password to set a new one.
+            </DialogDescription>
+          </DialogHeader>
+          {changeSuccess ? (
+            <div className="space-y-4">
+              <Alert>
+                <AlertDescription>{changeSuccess}</AlertDescription>
+              </Alert>
+              <DialogFooter>
+                <Button type="button" onClick={closeChange} className="w-full" data-testid="button-change-done">
+                  Done
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form onSubmit={handleChangeSubmit} className="space-y-4">
+              {changeError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{changeError}</AlertDescription>
+                </Alert>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="change-account">Account</Label>
+                <select
+                  id="change-account"
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  value={changeUsername}
+                  onChange={(e) => setChangeUsername(e.target.value)}
+                  data-testid="select-change-account"
+                >
+                  <option value="admin">Admin</option>
+                  <option value="vijay">Vijay Togaru</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="change-current-password">Current password</Label>
+                <Input
+                  id="change-current-password"
+                  type="password"
+                  value={changeCurrent}
+                  onChange={(e) => setChangeCurrent(e.target.value)}
+                  placeholder="Enter current password"
+                  autoFocus
+                  data-testid="input-change-current-password"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="change-new-password">New password</Label>
+                <Input
+                  id="change-new-password"
+                  type="password"
+                  value={changeNewPassword}
+                  onChange={(e) => setChangeNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  data-testid="input-change-new-password"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="change-confirm-password">Confirm new password</Label>
+                <Input
+                  id="change-confirm-password"
+                  type="password"
+                  value={changeConfirm}
+                  onChange={(e) => setChangeConfirm(e.target.value)}
+                  placeholder="Re-enter new password"
+                  data-testid="input-change-confirm-password"
+                />
+              </div>
+              <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={closeChange} disabled={changeLoading}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={changeLoading} data-testid="button-change-submit">
+                  {changeLoading ? "Changing..." : "Change password"}
                 </Button>
               </DialogFooter>
             </form>

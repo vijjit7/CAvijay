@@ -1222,6 +1222,53 @@ export async function registerRoutes(
     }
   });
 
+  // Change password from the login screen (no session needed): the caller
+  // proves identity with the account's current password. Limited to the same
+  // privileged accounts as forgot-password, since associates sign in via
+  // quick login with a fixed password.
+  app.post("/api/change-password-with-current", async (req, res) => {
+    try {
+      const { username, currentPassword, newPassword } = req.body ?? {};
+
+      const normalizedUsername = (username ?? '').toString().toLowerCase().trim();
+      if (!RESET_ELIGIBLE_USERNAMES.has(normalizedUsername)) {
+        return res.status(403).json({ error: "Password change is only available for the admin and vijay accounts." });
+      }
+
+      if (typeof currentPassword !== "string" || !currentPassword) {
+        return res.status(400).json({ error: "Current password is required" });
+      }
+
+      if (typeof newPassword !== "string" || newPassword.length < 8) {
+        return res.status(400).json({ error: "New password must be at least 8 characters" });
+      }
+
+      if (newPassword === currentPassword) {
+        return res.status(400).json({ error: "New password must be different from current password" });
+      }
+
+      if (newPassword === DEFAULT_ADMIN_PASSWORD) {
+        return res.status(400).json({ error: "New password must be different from the default password" });
+      }
+
+      const user = await storage.getUserByUsername(normalizedUsername);
+      if (!user || user.password !== currentPassword) {
+        return res.status(401).json({ error: "Current password is incorrect" });
+      }
+
+      const updated = await storage.updateUserPassword(user.id, newPassword);
+      if (!updated) {
+        return res.status(500).json({ error: "Failed to update password" });
+      }
+
+      console.log(`[Change Password] Password changed from login screen for ${normalizedUsername} (${user.id})`);
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Change password (login screen) error:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   app.post("/api/reports", async (req, res) => {
     try {
       const validationResult = insertReportSchema.safeParse(req.body);
