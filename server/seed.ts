@@ -5,7 +5,7 @@ const USERS = [
   {
     id: 'ADMIN',
     username: 'admin',
-    password: 'G@123geabc',
+    password: process.env.ADMIN_PASSWORD || 'password@123',
     name: 'Admin',
     role: 'System Administrator',
     avatar: ''
