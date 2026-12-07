@@ -2237,7 +2237,7 @@ showpage
             'mp3';
 
           const transcriptionResponse = await openai.chat.completions.create({
-            model: "google/gemini-2.5-flash",
+            model: "google/gemini-3.8-flash",
             messages: [
               {
                 role: "user",
@@ -2280,7 +2280,7 @@ showpage
             const mimeType = photo.mimetype || 'image/jpeg';
             
             const visionResponse = await openai.chat.completions.create({
-              model: "google/gemini-2.5-flash",
+              model: "google/gemini-3.8-flash",
               messages: [
                 {
                   role: "user",
