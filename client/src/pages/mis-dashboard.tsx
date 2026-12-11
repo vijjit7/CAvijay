@@ -221,8 +221,19 @@ export default function MisDashboardPage() {
 
     // Group in-process entries by date with associate breakdown
     const dateWiseData = new Map<string, { count: number; associates: Map<string, number> }>();
+    // Total pending per associate across all dates (keyed by associate id)
+    const pendingTotals = new Map<string, number>();
+    // In-process cases with their current owner; also feeds the Associate Wise Data table
+    const pendingCases: { associateId: string; inDate: MisEntry["inDate"] }[] = [];
     
     inProcessEntries.forEach(entry => {
+      // Use the live MIS allocation (pdPersonId) first so reallocations are honoured;
+      // fall back to a report's associateId only when no PD person is assigned yet.
+      const associateId = entry.pdPersonId || reportAssociateMap.get(entry.leadId) || "Unassigned";
+      // Counted before the date check so the totals always add up to inProcess
+      pendingTotals.set(associateId, (pendingTotals.get(associateId) || 0) + 1);
+      pendingCases.push({ associateId, inDate: entry.inDate });
+
       const entryDate = parseMisDate(entry.inDate);
       if (!entryDate) return;
       
@@ -230,9 +241,6 @@ export default function MisDashboardPage() {
       const current = dateWiseData.get(dateKey) || { count: 0, associates: new Map() };
       current.count++;
       
-      // Use the live MIS allocation (pdPersonId) first so reallocations are honoured;
-      // fall back to a report's associateId only when no PD person is assigned yet.
-      const associateId = entry.pdPersonId || reportAssociateMap.get(entry.leadId) || "Unassigned";
       const associateName = associates.find(a => a.id === associateId)?.name || associateId;
       current.associates.set(associateName, (current.associates.get(associateName) || 0) + 1);
       
@@ -253,7 +261,11 @@ export default function MisDashboardPage() {
         return dayA - dayB;
       });
     
-    return { total, completed, inProcess, inProcessByDate };
+    const pendingByAssociate = Array.from(pendingTotals.entries())
+      .map(([id, count]) => ({ id, name: associates.find(a => a.id === id)?.name || id, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    
+    return { total, completed, inProcess, inProcessByDate, pendingByAssociate, pendingCases };
   }, [filteredMisEntries, associates, reports]);
 
   const tatData = useMemo(() => {
@@ -422,48 +434,30 @@ export default function MisDashboardPage() {
       }
     });
 
-    // Count in-process cases from MIS entries (assigned but not completed/cancelled)
-    // Build a map from leadId to report's associateId for updated assignment info
-    const inProcessReportMap = new Map<string, string>();
-    reports.forEach(report => {
-      inProcessReportMap.set(report.leadId, report.associateId);
-    });
-    
+    // Count in-process cases from the same list as the Login Data tables so the totals match
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     
-    filteredMisEntries.forEach(entry => {
-      // Exclude completed and cancelled entries from in-process counts
-      if (entry.status === "Completed" || entry.status === "Cancelled" || entry.workflowStatus === "completed") return;
+    loginData.pendingCases.forEach(({ associateId, inDate }) => {
+      const current = associateMap.get(associateId) || { cases: 0, inProcess1Day: 0, inProcess2Days: 0, inProcess3Plus: 0, totalTat: 0, tatCount: 0, totalScore: 0, scoreCount: 0 };
       
-      const isInProcess = entry.status === "In Progress" || entry.status === "Pending" || 
-        entry.workflowStatus === "assigned" || entry.workflowStatus === "in_progress" || 
-        entry.workflowStatus === "unassigned";
-      
-      // Use report's associateId (actual current worker) if available, else fall back to MIS pdPersonId
-      const effectiveAssociateId = inProcessReportMap.get(entry.leadId) || entry.pdPersonId;
-      
-      if (isInProcess && effectiveAssociateId) {
-        const current = associateMap.get(effectiveAssociateId) || { cases: 0, inProcess1Day: 0, inProcess2Days: 0, inProcess3Plus: 0, totalTat: 0, tatCount: 0, totalScore: 0, scoreCount: 0 };
+      const entryDate = parseMisDate(inDate);
+      if (entryDate) {
+        entryDate.setHours(0, 0, 0, 0);
+        const daysDiff = Math.floor((today.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24));
         
-        const entryDate = parseMisDate(entry.inDate);
-        if (entryDate) {
-          entryDate.setHours(0, 0, 0, 0);
-          const daysDiff = Math.floor((today.getTime() - entryDate.getTime()) / (1000 * 60 * 60 * 24));
-          
-          if (daysDiff <= 1) {
-            current.inProcess1Day++;
-          } else if (daysDiff === 2) {
-            current.inProcess2Days++;
-          } else {
-            current.inProcess3Plus++;
-          }
+        if (daysDiff <= 1) {
+          current.inProcess1Day++;
+        } else if (daysDiff === 2) {
+          current.inProcess2Days++;
         } else {
           current.inProcess3Plus++;
         }
-        
-        associateMap.set(effectiveAssociateId, current);
+      } else {
+        current.inProcess3Plus++;
       }
+      
+      associateMap.set(associateId, current);
     });
     
     return Array.from(associateMap.entries()).map(([associateId, data]) => {
@@ -472,14 +466,20 @@ export default function MisDashboardPage() {
         id: associateId,
         name: associate?.name || associateId,
         casesDone: data.cases,
+        inProcessTotal: data.inProcess1Day + data.inProcess2Days + data.inProcess3Plus,
         inProcess1Day: data.inProcess1Day,
         inProcess2Days: data.inProcess2Days,
         inProcess3Plus: data.inProcess3Plus,
         avgTat: data.tatCount > 0 ? (data.totalTat / data.tatCount / 24).toFixed(1) : "-",
         avgScore: data.scoreCount > 0 ? (data.totalScore / data.scoreCount).toFixed(1) : "-",
       };
-    }).sort((a, b) => b.casesDone - a.casesDone);
-  }, [filteredReports, filteredMisEntries, associates, reports]);
+    }).sort((a, b) =>
+      // Same order as the Total Pending table; associates with nothing pending follow by cases done
+      b.inProcessTotal - a.inProcessTotal ||
+      (a.inProcessTotal === 0 ? b.casesDone - a.casesDone : 0) ||
+      a.name.localeCompare(b.name)
+    );
+  }, [filteredReports, filteredMisEntries, associates, loginData]);
 
   const calendarHeatmapData = useMemo(() => {
     const dayStatusMap = new Map<string, { total: number; completed: number; inProcess: number }>();
@@ -780,6 +780,32 @@ export default function MisDashboardPage() {
                   <p className="text-[10px] text-slate-400 mt-1.5 italic">Hover over any date cell to see associate-wise pending breakdown</p>
                 </div>
               )}
+
+              {loginData.pendingByAssociate.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-medium mb-2 text-slate-700">In Process - Associate Wise Total Pending</h4>
+                  <Table className="max-w-md">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Associate</TableHead>
+                        <TableHead className="text-center text-xs">Total Pending</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {loginData.pendingByAssociate.map(assoc => (
+                        <TableRow key={assoc.id} data-testid={`pending-associate-${assoc.id}`}>
+                          <TableCell className="py-2 text-xs font-medium">{assoc.name}</TableCell>
+                          <TableCell className="py-2 text-center font-bold text-amber-600">{assoc.count}</TableCell>
+                        </TableRow>
+                      ))}
+                      <TableRow className="bg-slate-50">
+                        <TableCell className="py-2 text-xs font-bold">Total</TableCell>
+                        <TableCell className="py-2 text-center font-bold text-red-600" data-testid="pending-associate-total">{loginData.inProcess}</TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -972,7 +998,7 @@ export default function MisDashboardPage() {
                     <TableRow key={associate.id} data-testid={`associate-row-${associate.id}`}>
                       <TableCell className="font-medium">{associate.name}</TableCell>
                       <TableCell className="text-center">{associate.casesDone}</TableCell>
-                      <TableCell className="text-center font-medium">{(associate.inProcess1Day || 0) + (associate.inProcess2Days || 0) + (associate.inProcess3Plus || 0) || "-"}</TableCell>
+                      <TableCell className="text-center font-medium">{associate.inProcessTotal || "-"}</TableCell>
                       <TableCell className="text-center text-green-600">{associate.inProcess1Day || "-"}</TableCell>
                       <TableCell className="text-center text-amber-600">{associate.inProcess2Days || "-"}</TableCell>
                       <TableCell className="text-center text-red-600">{associate.inProcess3Plus || "-"}</TableCell>
